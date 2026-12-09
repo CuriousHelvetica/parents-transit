@@ -81,7 +81,7 @@ async function run(check, theme, width) {
     await page.waitForTimeout(300);
     check((await page.locator('#results').innerText()).includes('大約要 25 秒'), 'estimate follows the recent searches (rounded up to 5 s)');
     await page.waitForSelector('.result');
-    check(await page.evaluate(() => PLACE_TIMEOUT_MS) === 30000, 'the AI search waits up to 30 s');
+    check(await page.evaluate(() => PLACE_TIMEOUT_MS) === 60000, 'the AI search waits up to 60 s');
     t.ai.delay = 0;
   }
 

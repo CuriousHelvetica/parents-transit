@@ -43,6 +43,10 @@ Numbering: bug fixes and small tweaks bump the last number (v1.2.1, v1.2.2 …);
 - What changed
 -->
 
+### v1.9.6 — 2026-12-09
+- Chinese place search (🔍 其他地點) tries harder before giving up. If the first AI model hasn't answered after 5 seconds, the server asks the next one as well, without stopping the first, and uses whichever answers first (the others are cancelled). Each model now gets up to 20 seconds instead of 9, so the slow but capable ones can still help. A normal search is as quick as before (one request, 1–3 seconds); the worst case is about 30 seconds.
+- The app now waits up to 1 minute for it (was 30 seconds): the owner prefers a longer wait to a failed search. The waiting line says 「最多 1 分鐘」.
+
 ### Server — 2026-12-09, after the v1.9.5 review (no change to the app)
 - The server now runs in Vercel's Sydney region. It had been running in Washington DC (Vercel's default), so every request crossed the Pacific twice more than needed.
 - A Gemini model that is given up on (too slow) now has its request cancelled, instead of carrying on in the background.

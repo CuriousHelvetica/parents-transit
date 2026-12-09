@@ -197,7 +197,7 @@ function noticesOf(leg) {
     .sort((a, b) => b.severe - a.severe).slice(0, 3);   // important ones first, so they are never cut off
 }
 
-// ---------- API (through the Cloudflare Worker) ----------
+// ---------- API (through the go-between server, WORKER_URL: Vercel since v1.9.5) ----------
 // Every request gives up after 20 seconds, so a weak connection shows 「無法連接」 + 重試
 // instead of 「正在搜尋路線…」 forever.
 const FETCH_TIMEOUT_MS = 20000;
@@ -1908,11 +1908,12 @@ function dragPlace(e, grip) {
 
 // 🔍 其他地點: plan a one-off trip to any place without changing the saved buttons.
 // Chinese input is matched first against the app's own lists (stations in ZH_NAMES, places in ZH_PLACES);
-// if nothing there fits fully, the Worker's /place asks the AI, which only chooses among real
+// if nothing there fits fully, the server's /place asks the AI, which only chooses among real
 // Transport for NSW places. English input goes straight to Transport for NSW, as before.
-// The AI place search may take a while: up to 30 s, with an estimate on screen from how long the last
-// few searches on this phone took (10 s until there are some).
-const PLACE_TIMEOUT_MS = 30000;
+// The AI place search may take a while: the app waits up to 60 s (v1.9.6; the owner prefers waiting to a
+// failed search), with an estimate on screen from how long the last few searches on this phone took
+// (10 s until there are some). The server itself gives up after about 30 s.
+const PLACE_TIMEOUT_MS = 60000;
 const PLACE_MS_KEY = 'parents-transit-place-ms';
 function placeEstimateSec() {
   let past = [];
@@ -1929,7 +1930,7 @@ function rememberPlaceMs(ms) {
 }
 function waitingText(est, sec) {
   return `<div class="msg">🤖 正在尋找,大約要 ${est} 秒…<br><span class="small">${sec > est
-    ? '比平常慢,請再等一下 (最多 30 秒)' : `已等 ${sec} 秒`}</span></div>`;
+    ? '比平常慢,請再等一下 (最多 1 分鐘)' : `已等 ${sec} 秒`}</span></div>`;
 }
 const NOT_FOUND = (text) => `<div class="msg">找不到「${esc(text)}」。<br>可以試另一個名稱,或請子女幫忙輸入英文。</div>`;
 // Returns { exact, partial }: exact = the typed words are part of the name (伊頻 → 伊頻站);

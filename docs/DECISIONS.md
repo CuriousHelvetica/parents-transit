@@ -146,7 +146,9 @@ order put Brownlow Hill bus stops before the Camperdown campus for 悉尼大學.
 model, or one AI step plus fixed rules for choosing among Transport for NSW's results. The owner chose one
 step plus rules (faster, fewer ways to fail, one result per meaning). The rules were checked against 15 real
 searches before shipping. The owner asked for up to 30 seconds of waiting with an honest estimate on screen,
-and for the model to be changeable in the dashboard (`PLACE_MODEL`).
+and for the model to be changeable in the dashboard (`PLACE_MODEL`). In v1.9.6 the owner raised the wait to
+1 minute ("choosing between waiting 1 min vs failing to find a route, the choice is obvious"), and the server
+overlaps models after 5 s instead of trying them strictly one after another.
 
 **Chinese search for any place (v1.9.0).**
 The owner's mother typed 悉尼機場 into 🔍 其他地點 on her first try, and it failed: Chinese only matched known

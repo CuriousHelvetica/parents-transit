@@ -131,7 +131,7 @@ Uses the list of stops in the ride (`stopSequence`), each with a position and an
 |---|---|
 | `/tp/trip`, `/tp/stop_finder`, `/tp/departure_mon` | Passes the request to Transport for NSW with the API key added |
 | `/translate?text=…` | Translates a notice; tries each model in turn until one answers (9 s each, no new model after 17 s, so the app's 20 s limit is never passed) |
-| `/place?text=…` | Finds a place typed in Chinese (v1.9.1): one AI call says what was meant, up to 3 places with English and Chinese names and a kind; each is looked up in Transport for NSW at the same time, and `bestMatch` keeps the best real match (name must match; place itself > suburb > station/wharf > bus stop > street; no hotels, car parks, post offices). Places only ever come from Transport for NSW. Fast models first (`DEFAULT_PLACE_MODELS`, `PLACE_MODEL`), 9 s per model; a model given up on has its request cancelled. `&debug=1` adds models, timings and raw answers. Answers that found something are remembered per text |
+| `/place?text=…` | Finds a place typed in Chinese (v1.9.1): one AI call says what was meant, up to 3 places with English and Chinese names and a kind; each is looked up in Transport for NSW at the same time, and `bestMatch` keeps the best real match (name must match; place itself > suburb > station/wharf > bus stop > street; no hotels, car parks, post offices). Places only ever come from Transport for NSW. Fast models first (`DEFAULT_PLACE_MODELS`, `PLACE_MODEL`). Overlapping tries (v1.9.6): a model silent for 5 s (`PLACE_HEDGE_MS`) gets the next one asked as well, a model that fails asks the next at once; the first usable answer wins and the others are cancelled; 20 s per model, about 30 s worst case. `&debug=1` adds models, timings and raw answers. Answers that found something are remembered per text |
 | `/status` | Lists the translation models in order and shows which one answered a test sentence |
 | `/ics` | Makes a calendar file for the hidden reminder feature |
 
@@ -174,7 +174,7 @@ places and the working model is kept per server instance only (lost whenever Ver
 2. `localChineseMatches` looks in `ZH_NAMES` (stations) and `ZH_PLACES` (common places, with other spellings).
    An *exact* match (what was typed is part of a name) is shown alone, with no AI. A *partial* match (a known
    name inside what was typed, e.g. 車士活 in 車士活醫院) is shown first, and the AI is asked as well.
-3. Otherwise the server's `/place` answers (the app waits up to 30 s, showing an estimate from the last five
+3. Otherwise the server's `/place` answers (the app waits up to 60 s since v1.9.6, showing an estimate from the last five
    searches on the phone, kept under `parents-transit-place-ms`, and the seconds waited); `aiPlace` turns each place into a result. The icon and the word in
    the short line come from Transport for NSW's type (station, bus stop, street) or, for other places, from the
    AI's `kind`; the suburb comes from Transport for NSW. The AI never writes the short line itself.

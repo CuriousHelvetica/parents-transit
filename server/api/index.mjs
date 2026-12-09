@@ -37,7 +37,12 @@ const TRANSLATE_PROMPT =
   'so they match the signs. Keep all times and dates. Output only the translation, nothing else.';
 // Place search wants a quick answer: the light model first, the others after
 const DEFAULT_PLACE_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'];
-const PLACE_MODEL_TIMEOUT_MS = 9000;    // a model slower than this is skipped (the app waits up to 30 s in all)
+// Overlapping tries: if a model hasn't answered after PLACE_HEDGE_MS, the next one is asked as well (without
+// stopping the first); one that fails asks the next at once. The first usable answer wins and the others are
+// cancelled. Each model gets up to PLACE_MODEL_TIMEOUT_MS, so the worst case is about 2 × 5 + 20 = 30 s
+// (the app waits up to 60 s). A normal search (first model answers in about a second) makes one request.
+const PLACE_HEDGE_MS = 5000;
+const PLACE_MODEL_TIMEOUT_MS = 20000;
 const PLACE_PROMPT =
   'An elderly Cantonese speaker in Sydney, Australia typed the name of a place they want to travel to, in Chinese. ' +
   '雪梨 and 悉尼 both mean Sydney. Chinese names of Sydney suburbs are often Cantonese sound-alikes ' +
@@ -128,16 +133,21 @@ export async function handle(request, env) {
 // One model, one answer from the Gemini API. Throws if the model fails, answers nothing, or takes longer
 // than ms: then the request is cancelled, so a model given up on stops using the free allowance.
 // json: ask for a JSON answer (place search). Thinking tokens count towards maxTokens, so it is generous.
-async function runModel(env, model, text, { prompt = TRANSLATE_PROMPT, maxTokens = 4096, json = false, ms } = {}) {
+// cancel: an AbortSignal for stopping it early (place search: another model answered first).
+async function runModel(env, model, text, { prompt = TRANSLATE_PROMPT, maxTokens = 4096, json = false, ms, cancel } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms);
+  const stop = () => ctrl.abort();
+  if (cancel) cancel.addEventListener('abort', stop);
   try {
     return await askModel(env, model, text, prompt, maxTokens, json, ctrl.signal);
   } catch (e) {
+    if (cancel && cancel.aborted) throw new Error('cancelled (another model answered first)');
     if (ctrl.signal.aborted) throw new Error(`no answer in ${ms / 1000} s`);
     throw e;
   } finally {
     clearTimeout(timer);
+    if (cancel) cancel.removeEventListener('abort', stop);
   }
 }
 async function askModel(env, model, text, prompt, maxTokens, json, signal) {
@@ -207,28 +217,52 @@ function placeModels(env) {
     ? [workingPlaceModel, ...all.filter((m) => m !== workingPlaceModel)] : all;
 }
 
-// Which places the person means: [{ en, zh, kind }] from the first model that gives a usable answer
-async function askPlaces(env, text, log) {
-  for (const model of placeModels(env)) {
-    const t0 = Date.now();
-    try {
-      const raw = await runModel(env, model, text, { prompt: PLACE_PROMPT, maxTokens: 2048, json: true, ms: PLACE_MODEL_TIMEOUT_MS });
-      log.push({ model, ms: Date.now() - t0, raw: raw.slice(0, 600) });
-      const m = raw.match(/\{[\s\S]*\}/);
-      const list = m ? JSON.parse(m[0]).places : null;
-      if (!Array.isArray(list)) throw new Error('no usable JSON');
-      const places = list.filter((p) => p && typeof p.en === 'string' && p.en.trim()).slice(0, 3).map((p) => ({
-        en: p.en.trim().slice(0, 80), zh: typeof p.zh === 'string' ? p.zh.trim().slice(0, 40) : '',
-        kind: PLACE_KINDS.includes(p.kind) ? p.kind : 'other' }));
-      workingPlaceModel = model;
-      return places;
-    } catch (e) {
-      const last = log[log.length - 1];
-      const err = String((e && e.message) || e).slice(0, 200);
-      if (last && last.model === model) last.error = err; else log.push({ model, ms: Date.now() - t0, error: err });
-    }
-  }
-  return null;
+// Which places the person means: [{ en, zh, kind }] from the first model that gives a usable answer, or null
+// if none does. Models overlap (see PLACE_HEDGE_MS); log gets one entry per model, in the order they started.
+function askPlaces(env, text, log) {
+  const models = placeModels(env);
+  const cancel = new AbortController();
+  return new Promise((resolve) => {
+    let next = 0, running = 0, done = false, hedge = null;
+    const finish = (places) => {
+      if (done) return;
+      done = true;
+      clearTimeout(hedge);
+      cancel.abort();                  // stop the others
+      resolve(places);
+    };
+    const startNext = () => {
+      clearTimeout(hedge);
+      if (done) return;
+      if (next >= models.length) { if (!running) finish(null); return; }
+      const model = models[next++];
+      const entry = { model };
+      log.push(entry);
+      const t0 = Date.now();
+      running++;
+      runModel(env, model, text, { prompt: PLACE_PROMPT, maxTokens: 2048, json: true, ms: PLACE_MODEL_TIMEOUT_MS, cancel: cancel.signal })
+        .then((raw) => {
+          entry.ms = Date.now() - t0;
+          entry.raw = raw.slice(0, 600);
+          const m = raw.match(/\{[\s\S]*\}/);
+          const list = m ? JSON.parse(m[0]).places : null;
+          if (!Array.isArray(list)) throw new Error('no usable JSON');
+          const places = list.filter((p) => p && typeof p.en === 'string' && p.en.trim()).slice(0, 3).map((p) => ({
+            en: p.en.trim().slice(0, 80), zh: typeof p.zh === 'string' ? p.zh.trim().slice(0, 40) : '',
+            kind: PLACE_KINDS.includes(p.kind) ? p.kind : 'other' }));
+          if (!done) workingPlaceModel = model;
+          finish(places);
+        })
+        .catch((e) => {
+          if (entry.ms === undefined) entry.ms = Date.now() - t0;
+          entry.error = String((e && e.message) || e).slice(0, 200);
+          running--;
+          startNext();                 // a failure asks the next model at once (or ends the search)
+        });
+      hedge = setTimeout(startNext, PLACE_HEDGE_MS);
+    };
+    startNext();
+  });
 }
 
 // "The University of Sydney, Camperdown" -> "university of sydney"; "Paddy's Markets Light Rail" -> "paddys markets"

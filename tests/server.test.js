@@ -172,6 +172,7 @@ module.exports = async (check) => {
     const pc = net.gemini[0];
     check(pc.model === 'gemini-3.5-flash-lite' && userText(pc).startsWith('悉尼大學') && pc.body.generationConfig.responseMimeType === 'application/json',
       'place: light model first, 雪梨 sent as 悉尼, JSON answer asked for');
+    check(net.gemini.length === 1, 'place: a model that answers quickly: only one request (no overlapping try)');
     check(/never just the typed words/.test(systemText(pc)) && /do not guess/.test(systemText(pc)), 'place: asks for the place\'s own Chinese name, nothing when unsure');
     check(/do not make one up/.test(systemText(pc)) && systemText(pc).includes('Concord 醫院'), 'place: no made-up Chinese name: English name + 醫院 etc.');
 
@@ -202,15 +203,50 @@ module.exports = async (check) => {
     check(body.places.length === 1 && net.gemini.map((c) => c.model).join() === 'gemini-3.5-flash-lite,gemini-3.6-flash', 'place: a missing model is skipped; fenced JSON understood');
     check(body.debug && body.debug.steps.some((st) => /HTTP 404/.test(st.error || '')) && body.debug.steps.some((st) => st.lookup), 'place debug=1: errors and lookups shown');
 
-    // A model that hangs is given up on and the next one used
-    srv = await loadServer();
-    net = fakeNet({ gemini: (model) => (model === 'gemini-3.5-flash-lite' ? new Promise(() => {}) : '{"places":[{"en":"University of Sydney","zh":"悉尼大學","kind":"university"}]}') });
-    global.setTimeout = (fn, ms, ...a) => realSetTimeout(fn, ms >= 9000 ? 10 : ms, ...a);
-    body = await (await get(srv, `/place?text=${encodeURIComponent('悉尼大學')}`)).json();
-    global.setTimeout = realSetTimeout;
-    check(body.places.length === 1 && net.gemini.length === 2 && net.aborted === 1, 'place: a model that hangs is skipped after the time limit, and its request cancelled');
-    await get(srv, `/place?text=${encodeURIComponent('雪梨大學')}`);
-    check(net.aborted === 1, 'a model that answers in time is not cancelled (its time limit is cleared)');
+    // Overlapping tries, on a clock 100 times faster: 5 s → 50 ms before the next model is asked as well,
+    // 20 s → 200 ms per model
+    const UNI = '{"places":[{"en":"University of Sydney","zh":"悉尼大學","kind":"university"}]}';
+    const wait = (ms) => new Promise((ok) => realSetTimeout(ok, ms));
+    global.setTimeout = (fn, ms, ...a) => realSetTimeout(fn, ms >= 1000 ? ms / 100 : ms, ...a);
+    try {
+      // The first model hangs: after 5 s the second is asked too, answers, and the first is cancelled
+      srv = await loadServer();
+      net = fakeNet({ gemini: (model) => (model === 'gemini-3.5-flash-lite' ? new Promise(() => {}) : UNI) });
+      body = await (await get(srv, `/place?text=${encodeURIComponent('悉尼大學')}&debug=1`)).json();
+      check(body.places.length === 1 && net.gemini.map((c) => c.model).join() === 'gemini-3.5-flash-lite,gemini-3.6-flash' && net.aborted === 1,
+        'place: first model silent for 5 s: the second is asked too; its answer is used and the first cancelled');
+      check(/cancelled/.test(body.debug.steps[0].error || ''), 'place debug: the cancelled model is shown as cancelled');
+
+      // The first model is slow (12 s) but still the first to answer: its answer is used, the others cancelled
+      srv = await loadServer();
+      net = fakeNet({ gemini: (model) => (model === 'gemini-3.5-flash-lite' ? wait(120).then(() => UNI) : new Promise(() => {})) });
+      const t0 = Date.now();
+      body = await (await get(srv, `/place?text=${encodeURIComponent('悉尼大學')}&debug=1`)).json();
+      check(body.places.length === 1 && net.gemini.length === 3 && net.aborted === 2 && body.debug.steps[0].raw,
+        `place: a slow first model that answers first still wins; all three asked by then, two cancelled (${net.gemini.length}, ${net.aborted})`);
+      check(Date.now() - t0 < 1000, 'place: the answer is used as soon as it comes, without waiting for the others');
+
+      // Every model silent: each is given up on after 20 s; about 30 s in all, then an error
+      srv = await loadServer();
+      net = fakeNet({ gemini: () => new Promise(() => {}) });
+      const t1 = Date.now();
+      res = await get(srv, `/place?text=${encodeURIComponent('悉尼大學')}&debug=1`);
+      body = await res.json();
+      const took = Date.now() - t1;
+      check(res.status === 502 && net.gemini.length === 3 && body.debug.steps.every((st) => /no answer in 20 s/.test(st.error || '')),
+        'place: all models silent: each given up on after 20 s, then an error (the app shows not-found)');
+      check(took >= 250 && took < 600, `place: all silent: gives up after about 30 s, not 60 (${(took / 10).toFixed(0)} s scaled)`);
+
+      // A model that fails at once asks the next straight away (no 5 s wait); nothing is cancelled
+      srv = await loadServer();
+      net = fakeNet({ gemini: (model) => (model === 'gemini-3.5-flash-lite' ? { status: 503, json: { error: { message: 'high demand' } } } : UNI) });
+      const t2 = Date.now();
+      body = await (await get(srv, `/place?text=${encodeURIComponent('悉尼大學')}`)).json();
+      check(body.places.length === 1 && net.gemini.length === 2 && Date.now() - t2 < 40 && !net.aborted,
+        'place: a model that fails at once: the next is asked straight away; a model that answers is not cancelled');
+    } finally {
+      global.setTimeout = realSetTimeout;
+    }
 
     srv = await loadServer();
     net = fakeNet({ gemini: () => 'no idea' });
