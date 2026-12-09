@@ -1,3 +1,3 @@
-// After you create the Cloudflare Worker, paste its address here (no slash at the end).
-// Example: 'https://parents-transit.yourname.workers.dev'
-const WORKER_URL = 'https://parents-transit.finery-gate-3e.workers.dev';
+// The go-between's address (no slash at the end). Since v1.9.5 the Vercel server (server/, SETUP.md Step 2A).
+// Rollback: the old Cloudflare Worker was 'https://parents-transit.finery-gate-3e.workers.dev' (until it is deleted).
+const WORKER_URL = 'https://parents-transit-server.vercel.app';

@@ -43,6 +43,10 @@ Numbering: bug fixes and small tweaks bump the last number (v1.2.1, v1.2.2 …);
 - What changed
 -->
 
+### v1.9.5 — 2026-12-09
+- The app now uses the new go-between on Vercel, with Google Gemini for the Chinese place search and notice translation, instead of Cloudflare (`docs/MIGRATION.md`). Nothing looks different. Checked live before the switch: trips, translation, and the place search for 悉尼大學, 情人港, 寶活, 好市圍, 邦迪海灘, 動物園 (same places as before); 康縣醫院 now finds Concord Hospital (Cloudflare gave the wrong hospital), though Gemini still labels it 「康梨醫院」.
+- From now on, server changes deploy by themselves when pushed: nothing to paste into a dashboard.
+
 ### v1.9.3 — 2026-11-18
 - Trips with less walking. Transport for NSW gives the fastest trips by default, which can mean a long walk (Rhodes → University of Sydney: T9 to Redfern, then 31 minutes on foot at their pace). Every search now also asks for the trips with the least walking, at the same time, and both kinds go into the one list in time order, so they can choose by the walking time and changes on each card (e.g. T9 to Central + bus 423, or T9 + T3 + bus 370 with 10 minutes' walk).
 - The list waits for both answers (the owner's choice: a few more seconds for a complete picture, rather than cards moving once it is shown). If the least-walking answer fails, the fastest trips show alone.

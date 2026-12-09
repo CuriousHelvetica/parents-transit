@@ -18,8 +18,10 @@ Every decision is judged against that: large text, few choices, nothing that mov
 and nothing that can be broken by a stray tap.
 
 - App: static files on GitHub Pages, `https://curioushelvetica.github.io/parents-transit/`
-- Data: Transport for NSW Trip Planner API, through a Cloudflare Worker (`worker/worker.js`) that holds the API key
-- Translation of service notices: Cloudflare Workers AI, in the same Worker
+- Data: Transport for NSW Trip Planner API, through a go-between that holds the API key: since v1.9.5 the Vercel
+  server (`server/api/index.mjs`, `https://parents-transit-server.vercel.app`), before that a Cloudflare Worker
+  (`worker/worker.js`, kept until Cloudflare is retired, as the rollback)
+- Translation of service notices and the Chinese place search: Google Gemini (free tier), in the same server
 - No build step. `index.html` loads `style.css`, `theme-sunrise.css`, then `config.js`, `version.js`, `names.js`, `app.js`.
 
 ## How the owner wants to work
@@ -42,9 +44,15 @@ and nothing that can be broken by a stray tap.
 
 ## Things that are easy to get wrong
 
-- **This environment cannot reach Transport for NSW, OpenStreetMap or Cloudflare.** Everything is tested against
-  fakes in `tests/helpers.js`. Say so when reporting, and list what the owner should try on a real phone.
-- **The Worker is deployed by hand.** A change to `worker/worker.js` does nothing until the owner pastes the file
+- **Live checks:** since Dec 2026 `curl` from this environment reaches the Vercel server (send
+  `Origin: https://curioushelvetica.github.io`), e.g. `/status`, `/translate?text=…`, `/place?text=…&debug=1`.
+  The app's own tests still run only against fakes in `tests/helpers.js`. Say so when reporting, and list
+  what the owner should try on a real phone.
+- **The Vercel server deploys itself** from every push to `main` (Root Directory `server`), in about 10 s.
+  Check `/status` after a server change. Settings and keys: Vercel → project `parents-transit-server` →
+  Settings → Environment Variables; a change needs a Redeploy. Gemini keys must come from a Free-tier AI Studio
+  project (a billing-linked one answers HTTP 402; SETUP.md Step 2A).
+- **The old Worker was deployed by hand** (until Cloudflare is retired). A change to `worker/worker.js` does nothing until the owner pastes the file
   into the Cloudflare dashboard (Workers & Pages → parents-transit → Edit code → Deploy). Avoid Worker changes
   unless needed; when one is needed, walk the owner through it and have them open `<worker address>/status`.
 - **Workers AI may return JSON answers already decoded** (an object in `response`, not text). `runModel` handles

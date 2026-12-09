@@ -47,6 +47,9 @@ The app (GitHub Pages) is not on Cloudflare; only `WORKER_URL` in `config.js` ch
   9 s and starts none after 17 s (the app waits 20 s), a multi-word name matches when every word is in the
   place's name, and a place with no established Chinese name keeps its English name ("Concord 醫院", the
   owner's choice). Next: re-check live, then step 4.
+- 2026-12-09: re-checked live (translation 2–7 s; 康縣醫院 → Concord Hospital, labelled 康梨醫院 by Gemini despite
+  the rule; 東花園 → Eastwood and 雪梨機場 → an airport hotel, but both are answered by the app's own list first).
+  Step 4 done in v1.9.5: `WORKER_URL` points at Vercel. Step 5 (retire Cloudflare) after a few days.
 
 ## Plan
 
