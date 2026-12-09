@@ -137,7 +137,11 @@ Parked, owner's decision needed before building:
 - Remembering the open trip or countdown when the iPhone restarts the app.
 - Opening with no connection (service worker). Judged not worth the risk of phones stuck on an old version.
 - An easier reminder than a calendar file (web push was the preferred idea).
-- The Worker only checks the page's origin, so it can be called by non-browser programs. Left as is.
+- The server only checks the page's origin, so it can be called by non-browser programs. Since 2026-12-09 a
+  Vercel Firewall rate-limit rule ("too many requests": every path, 120 requests per 60 s per IP address, fixed
+  window, answer 429) stops one machine from using up the free monthly limits (over them, Vercel pauses the
+  project for up to 30 days). Its 429 has no CORS headers, so the app sees it as 無法連接 (not retried). Keep
+  live checks from here under 120 requests a minute. Many machines at once are not stopped: accepted.
 
 ## Tests
 

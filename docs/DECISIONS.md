@@ -199,5 +199,8 @@ Transport for NSW sometimes suggests cycling or driving legs. Trips containing t
 - **Opening with no connection.** Possible with a service worker, but a mistake could leave phones stuck on an
   old version. Not worth it for a "good to have".
 - **Securing the server beyond the origin check.** Non-browser programs can fake the origin. Left as is on
-  Cloudflare. On Vercel the stakes are higher (going over a free limit pauses the server rather than failing for
-  a day): see `OPEN-ITEMS.md`.
+  Cloudflare. On Vercel the stakes are higher (going over a free limit pauses the project for up to 30 days), so
+  the owner added a Firewall rate-limit rule (2026-12-09): 120 requests per minute per IP address, then 429.
+  Tested: 140 quick requests, the last 21 refused. A trip search makes about 7–10 requests, and the parents'
+  two phones share one address at home, so they stay far below it. Proper authentication isn't possible for a
+  public web page.

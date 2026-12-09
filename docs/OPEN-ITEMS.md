@@ -46,7 +46,8 @@ Done in v1.9.4 (the owner asked for queued small changes to go in with the code 
 ## Decided against
 
 - **Opening with no connection** (service worker): risk of phones stuck on an old version.
-- **Stronger protection for the Worker** than the origin check.
+- **Stronger protection for the server** than the origin check plus the Vercel rate-limit rule (120 a minute per
+  IP address, set 2026-12-09; see CLAUDE.md, "Parked").
 - **A custom font and a gradient background** in 主題 1.
 
 See [`DECISIONS.md`](DECISIONS.md) for the reasoning.
