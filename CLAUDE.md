@@ -112,6 +112,8 @@ and nothing that can be broken by a stray tap.
 
 ## Open items
 
+In progress (Dec 2026): moving off Cloudflare to Vercel + Gemini, at the owner's request. See `docs/MIGRATION.md`.
+
 
 Not verified (needs the real service or a real phone):
 - How Transport for NSW marks a **cancelled** service in trip results. The app has no check for it. Ask the

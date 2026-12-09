@@ -10,6 +10,7 @@ inside, and what is still open. None of this is needed to use or install the app
 | [`DECISIONS.md`](DECISIONS.md) | The decision log: what was chosen, what else was considered, and why |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | How the code works: files, screens, data, the trip memory, the stop countdown, the Worker |
 | [`HOW-WE-WORK.md`](HOW-WE-WORK.md) | The owner's working preferences: questions first, mock-ups, versions, testing, shipping, privacy |
+| [`MIGRATION.md`](MIGRATION.md) | Moving the Worker and AI off Cloudflare to Vercel + Gemini: what was checked, the plan, rollback |
 | [`OPEN-ITEMS.md`](OPEN-ITEMS.md) | What is unverified, parked or rejected, and the checklist for testing on a real iPhone |
 
 Elsewhere in the repository:
