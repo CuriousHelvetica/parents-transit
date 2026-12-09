@@ -23,7 +23,12 @@ const ALLOWED_ENDPOINTS = ['trip', 'stop_finder', 'departure_mon'];
 // Tried in this order (after any in TRANSLATE_MODEL). Google retires models from time to time, and each
 // model has its own free daily limit, so a later one can step in for one that is used up.
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/';
-const DEFAULT_TRANSLATE_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite'];
+// gemini-3.8-flash goes last: in the live checks (9 Dec 2026) it never answered within 9 s.
+const DEFAULT_TRANSLATE_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+// A model slower than this is skipped; no new model is started after TRANSLATE_BUDGET_MS, so the answer
+// (or the error, and the app shows the English) arrives before the app gives up at 20 s.
+const TRANSLATE_MODEL_TIMEOUT_MS = 9000;
+const TRANSLATE_BUDGET_MS = 17000;
 const STATUS_TEXT = 'Lifts at Central Station are closed today.';
 const TRANSLATE_PROMPT =
   'You translate Sydney public transport service notices from English into Traditional Chinese ' +
@@ -31,7 +36,7 @@ const TRANSLATE_PROMPT =
   'Keep station names, street names, line and route numbers (e.g. T1, T9, 525) in English exactly as written, ' +
   'so they match the signs. Keep all times and dates. Output only the translation, nothing else.';
 // Place search wants a quick answer: the light model first, the others after
-const DEFAULT_PLACE_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash'];
+const DEFAULT_PLACE_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'];
 const PLACE_MODEL_TIMEOUT_MS = 9000;    // a model slower than this is skipped (the app waits up to 30 s in all)
 const PLACE_PROMPT =
   'An elderly Cantonese speaker in Sydney, Australia typed the name of a place they want to travel to, in Chinese. ' +
@@ -41,7 +46,9 @@ const PLACE_PROMPT =
   'genuinely unclear. For each give "en": the official English name exactly as Transport for NSW would list it ' +
   '(e.g. "University of Sydney", "Royal Prince Alfred Hospital", "Taronga Zoo"), no suburb or address; ' +
   '"zh": the usual short Traditional Chinese (繁體中文) name of THAT place as Sydney Chinese speakers say it — ' +
-  'never just the typed words copied back, unless they really are that place\'s usual name; and "kind", one of: ' +
+  'never just the typed words copied back, unless they really are that place\'s usual name. If Sydney Chinese speakers ' +
+  'have no established Chinese name for it, do not make one up: keep its main English name and translate only the ' +
+  'common word (e.g. "Concord 醫院"). And "kind", one of: ' +
   'airport, shopping, hospital, university, school, club, park, beach, museum, church, temple, market, government, ' +
   'suburb, station, zoo, restaurant, other. If you do not recognise the place, do not guess: answer ' +
   '{"places":[]}. Answer with JSON only, like {"places":[{"en":"...","zh":"...","kind":"..."}]}.';
@@ -151,9 +158,13 @@ async function runModel(env, model, text, prompt = TRANSLATE_PROMPT, maxTokens =
 async function translateText(text, env) {
   if (translationMemo.has(text)) return translationMemo.get(text);
   const errors = [];
+  const started = Date.now();
   for (const model of translateModels(env)) {
+    const left = TRANSLATE_BUDGET_MS - (Date.now() - started);
+    if (left <= 1000) { errors.push(`${model}: not tried (out of time)`); continue; }
     try {
-      const zh = await runModel(env, model, text);
+      const ms = Math.min(TRANSLATE_MODEL_TIMEOUT_MS, left);
+      const zh = await withTimeout(runModel(env, model, text), ms);
       workingModel = model;
       if (translationMemo.size > 500) translationMemo.clear();
       translationMemo.set(text, { zh, model });
@@ -216,18 +227,22 @@ function core(s) {
 }
 const NOT_WANTED = /\b(hotel|motel|apartments?|backpackers|hostel|car ?park|parking|post office|police|bike (lockers?|hire)|atm|toilets?|cafe|restaurant)\b/i;
 // The best real match for one English name among Transport for NSW's results, or null.
-// The name must match (exactly, or one containing the other); then the place itself beats the suburb,
+// The name must match (exactly, or one containing the other, or, for names of two or more words, every word
+// found in the place's name: "Concord Hospital" = "Concord Repatriation General Hospital"); an exact match
+// comes first. Then the place itself beats the suburb (so that hospital beats the suburb "Concord"),
 // a station or wharf, and a bus stop. Hotels, car parks, cafés and the like come last (unless that is what
 // was asked for), so "Darling Harbour" is never the Holiday Inn, but a restaurant that is the only match is kept.
 function bestMatch(en, locations) {
   const q = core(en);
   if (!q) return null;
+  const words = q.split(' ');
   let best = null, bestScore = Infinity;
   locations.forEach((loc, i) => {
     if (!loc || !loc.id) return;
     const unwanted = NOT_WANTED.test(loc.name) && !NOT_WANTED.test(en);
     const c = core(loc.name);
-    const match = c === q ? 0 : (c.length >= 4 && (c.includes(q) || q.includes(c))) ? 1 : null;
+    const match = c === q ? 0 : (c.length >= 4 && (c.includes(q) || q.includes(c))) ? 1
+      : (words.length >= 2 && words.every((w) => c.split(' ').includes(w))) ? 1 : null;
     if (match === null) return;
     const modes = loc.modes || [];
     const type = loc.type === 'poi' ? 0 : (loc.type === 'suburb' || loc.type === 'locality') ? 1

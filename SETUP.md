@@ -26,36 +26,45 @@ There are three pieces:
 Free, no credit card. About 20–30 minutes. After this, every push to GitHub updates the server by itself:
 nothing is ever pasted into a dashboard again.
 
+Done on 9 December 2026: the server is at `https://parents-transit-server.vercel.app` (Vercel project
+`parents-transit-server`). The steps below are as the screens looked then, for setting it up again.
+
 **A. A free Gemini key (Google AI Studio)**
-1. Go to <https://aistudio.google.com> and sign in with a Google account.
-2. Click **Get API key** → **Create API key** (accept creating a new project if asked; if Google asks you to
-   verify the account, follow its steps). No billing or card is needed for the free tier.
-3. Copy the key. Keep it private, like the Transport for NSW key.
+1. Go to <https://aistudio.google.com/projects> and sign in with a Google account.
+2. The key must belong to a project on the **Free** billing tier. A project linked to a Google billing account
+   shows **Tier 1** and "Prepay required", and Gemini refuses every request from it with *HTTP 402: Your
+   prepayment credits are depleted*. So: **+ Create a new project** (e.g. `parents-transit`), skip any offer to
+   link billing or set up prepay, and check the list shows its tier as Free. Never click "Set up prepay".
+3. **API Keys** (left menu, or <https://aistudio.google.com/apikey>) → **Create API key** → choose that
+   project. Copy the key. Keep it private, like the Transport for NSW key.
 
 **B. The Transport for NSW key**
 Cloudflare doesn't show saved secrets again, so copy the key from your Transport for NSW account instead:
 <https://opendata.transport.nsw.gov.au> → log in → your application (e.g. `parents-transit`) → API key.
 
 **C. Vercel**
-1. Go to <https://vercel.com/signup>, choose **Hobby** (personal, free) and **Continue with GitHub**.
-2. **Add New… → Project** → **Import** `CuriousHelvetica/parents-transit` (allow Vercel access to that repository
-   when GitHub asks; only that one is needed).
-3. On the "Configure Project" page:
-   - **Framework Preset:** Other
-   - **Root Directory:** click **Edit** and choose `server`
-   - Leave the build settings as they are.
+1. Go to <https://vercel.com/signup>, sign up with GitHub and choose **Personal** (the free Hobby plan;
+   "Professional" leads to the paid plan). If it shows an "Onboard your agent" page, skip it.
+2. Go to <https://vercel.com/new>. Under "Import Git Repository" click **Install**: GitHub asks where to install
+   the Vercel app. Choose **Only select repositories** → `parents-transit` → Install. Back on Vercel, **Import**
+   `CuriousHelvetica/parents-transit`.
+3. On the "New Project" page (the team should show **Hobby**):
+   - **Root Directory:** click the `./` box, choose `server`, **Continue**
+   - **Application Preset:** Other. Leave "Build and Output Settings" closed.
    - Open **Environment Variables** and add these three:
-     | Name | Value |
+     | Key | Value |
      |---|---|
      | `TFNSW_API_KEY` | the Transport for NSW key (B) |
      | `ALLOWED_ORIGIN` | `https://curioushelvetica.github.io` |
      | `GEMINI_API_KEY` | the Gemini key (A) |
-4. Click **Deploy** and wait for it to finish (about a minute).
-5. Go to the project's **Settings → Deployment Protection**. **Vercel Authentication** must not cover the production
-   address: "Standard Protection" (the usual default) is fine; if it says **All Deployments**, change it.
-6. Go to **Settings → Domains** and copy the address ending in `.vercel.app` (e.g. `parents-transit-abc.vercel.app`).
-7. Quick check: open `https://<that address>/tp/trip` in your browser. You should see **Forbidden**: correct, it
-   only answers your web page. `https://<that address>/status` lists the Gemini models and a test translation.
+4. Click **Deploy** (about 10 seconds). Its preview shows "Not found": correct, the bare address has no page.
+5. Copy the address next to **Visit** (ends in `.vercel.app`).
+6. Quick check: `https://<that address>/status` lists the Gemini models and a test translation (`"zh": ...`);
+   an `error` there names the problem for each model. `https://<that address>/tp/trip` shows **Forbidden**:
+   correct, it only answers your web page.
+
+To change a key later: project → **Settings → Environment Variables** → edit → Save, then **Deployments** →
+⋯ on the newest → **Redeploy** (a change takes effect only after a redeploy).
 
 Optional settings (same place): `TRANSLATE_MODEL` and `PLACE_MODEL`, Gemini model names to try first,
 comma-separated (the built-in lists are at the top of [`server/api/index.mjs`](server/api/index.mjs)).

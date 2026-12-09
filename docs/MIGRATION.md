@@ -36,6 +36,17 @@ The app (GitHub Pages) is not on Cloudflare; only `WORKER_URL` in `config.js` ch
 - 2026-12-09: step 1 done: `server/` built and tested (`tests/server.test.js`); SETUP.md Step 2A has the
   owner's sign-up steps. Waiting for the owner (step 2). Not yet checked against the real Gemini API: model
   names and free-tier answers are confirmed in step 3.
+- 2026-12-09: step 2 done: `https://parents-transit-server.vercel.app`. Lesson: the owner's first AI Studio
+  project was linked to a billing account (Tier 1, "Prepay required"), so Gemini answered HTTP 402 "prepayment
+  credits are depleted" to everything; a new project on the Free tier fixed it (SETUP.md Step 2A).
+- 2026-12-09: step 3, first live checks. Trips, translation and place search work. Compared with Cloudflare on
+  悉尼大學, 情人港, 動物園, 邦迪海灘, 好市圍: same places. 康縣醫院: Cloudflare said RPA (wrong); Gemini said
+  Concord Hospital, but the match rule threw it out (Transport for NSW: "Concord Repatriation General
+  Hospital"). gemini-3.8-flash never answered within 9 s (first translation took 38 s); gemini-3.5-flash-lite
+  sometimes answers 503 "high demand". Fixed in the server: 3.8 Flash tried last, translation gives a model
+  9 s and starts none after 17 s (the app waits 20 s), a multi-word name matches when every word is in the
+  place's name, and a place with no established Chinese name keeps its English name ("Concord 醫院", the
+  owner's choice). Next: re-check live, then step 4.
 
 ## Plan
 

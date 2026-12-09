@@ -33,6 +33,12 @@ const LOCS = {
   'Paddys Markets': [{ id: 'p1', name: "Paddy's Markets Light Rail, Haymarket", type: 'stop', modes: [4] }],
   'Golden Century': [{ id: 'gc', name: 'Golden Century Seafood Restaurant, Sydney', type: 'poi' }],
   'Sydney Fish Market': [{ id: 'x1', name: 'Sydney Market Plaza, Homebush West', type: 'poi', isBest: true }],
+  // Transport for NSW's name is longer than the one people (and the AI) use
+  'Concord Hospital': [
+    { id: 'c0', name: 'Concord', type: 'suburb' },
+    { id: 'c1', name: 'Hospital Rd, Concord West', type: 'street' },
+    { id: 'c2', name: 'Concord Repatriation General Hospital, Concord West', type: 'poi' },
+  ],
 };
 
 // Fake network. gemini(model, body) -> { status, json } or a plain answer text; records every call.
@@ -92,7 +98,7 @@ module.exports = async (check) => {
     net = fakeNet({ gemini: (model, body) => `中文(${model}):${body.contents[0].parts[0].text}` });
     res = await get(srv, `/translate?text=${encodeURIComponent('Lift closed.')}`);
     let body = await res.json();
-    check(res.status === 200 && body.model === 'gemini-3.8-flash' && body.zh === '中文(gemini-3.8-flash):Lift closed.', `translate: first model answers (${body.model})`);
+    check(res.status === 200 && body.model === 'gemini-3.6-flash' && body.zh === '中文(gemini-3.6-flash):Lift closed.', `translate: first model answers (${body.model})`);
     check(net.gemini[0].key === 'g' && /Traditional Chinese/.test(systemText(net.gemini[0])) && !net.gemini[0].body.generationConfig.responseMimeType,
       'translate: key sent, translation instructions as system text, plain-text answer');
     await get(srv, `/translate?text=${encodeURIComponent('Lift closed.')}`);
@@ -100,32 +106,55 @@ module.exports = async (check) => {
 
     // A model over its free limit (429) or retired (404): the next one answers and goes first next time
     srv = await loadServer();
-    net = fakeNet({ gemini: (model) => (model === 'gemini-3.8-flash' ? { status: 429, json: { error: { message: 'Resource exhausted' } } } : `譯(${model})`) });
+    net = fakeNet({ gemini: (model) => (model === 'gemini-3.6-flash' ? { status: 429, json: { error: { message: 'Resource exhausted' } } } : `譯(${model})`) });
     body = await (await get(srv, '/translate?text=Trackwork')).json();
-    check(body.model === 'gemini-3.6-flash' && body.zh === '譯(gemini-3.6-flash)', `translate: a model over its limit: falls back to ${body.model}`);
+    check(body.model === 'gemini-3.5-flash-lite' && body.zh === '譯(gemini-3.5-flash-lite)', `translate: a model over its limit: falls back to ${body.model}`);
     await get(srv, '/translate?text=Another');
-    check(net.gemini[net.gemini.length - 1].model === 'gemini-3.6-flash' && net.gemini.length === 3, 'translate: the working model is tried first next time');
+    check(net.gemini[net.gemini.length - 1].model === 'gemini-3.5-flash-lite' && net.gemini.length === 3, 'translate: the working model is tried first next time');
+
+    // A model that hangs is given up on (9 s), and no new model is started once 17 s have gone,
+    // so the app (which waits 20 s) always gets an answer or an error
+    const realSetTimeout = global.setTimeout;
+    const realNow = Date.now;
+    global.setTimeout = (fn, ms, ...a) => realSetTimeout(fn, ms >= 1000 ? 10 : ms, ...a);
+    try {
+      srv = await loadServer();
+      net = fakeNet({ gemini: (model) => (model === 'gemini-3.6-flash' ? new Promise(() => {}) : `譯(${model})`) });
+      body = await (await get(srv, '/translate?text=Slow')).json();
+      check(body.model === 'gemini-3.5-flash-lite' && net.gemini.length === 2, 'translate: a model that hangs is skipped after the time limit');
+      srv = await loadServer();
+      let clock = 0;
+      Date.now = () => realNow() + clock;
+      net = fakeNet({ gemini: () => { clock += 9000; return new Promise(() => {}); } });
+      res = await get(srv, '/translate?text=Stuck');
+      body = await res.json();
+      check(res.status === 502 && net.gemini.length === 2 && /gemini-3\.8-flash: not tried/.test(body.error),
+        `translate: all slow: stops after about 17 s, not 27 (${net.gemini.length} models tried)`);
+    } finally {
+      global.setTimeout = realSetTimeout;
+      Date.now = realNow;
+    }
 
     // TRANSLATE_MODEL goes first
     srv = await loadServer();
     net = fakeNet({ gemini: (model) => `譯(${model})` });
-    body = await (await get(srv, '/translate?text=X', { env: { ...ENV, TRANSLATE_MODEL: ' gemini-new , gemini-3.8-flash' } })).json();
+    body = await (await get(srv, '/translate?text=X', { env: { ...ENV, TRANSLATE_MODEL: ' gemini-new , gemini-3.6-flash' } })).json();
     check(body.model === 'gemini-new', 'TRANSLATE_MODEL tried first');
 
     // Thinking parts are not part of the answer; an empty answer counts as failed
     srv = await loadServer();
-    net = fakeNet({ gemini: (model) => (model === 'gemini-3.8-flash'
+    net = fakeNet({ gemini: (model) => (model === 'gemini-3.6-flash'
       ? { candidates: [{ content: { parts: [{ text: 'hmm', thought: true }] }, finishReason: 'MAX_TOKENS' }] }
       : { candidates: [{ content: { parts: [{ text: 'thinking…', thought: true }, { text: '升降機關閉。' }] } }] }) });
     body = await (await get(srv, '/translate?text=Lift')).json();
-    check(body.zh === '升降機關閉。' && body.model === 'gemini-3.6-flash', 'translate: thinking-only answer skipped; thought parts never shown');
+    check(body.zh === '升降機關閉。' && body.model === 'gemini-3.5-flash-lite', 'translate: thinking-only answer skipped; thought parts never shown');
 
     // Every model fails: an error, so the app shows the English
     srv = await loadServer();
     net = fakeNet({ gemini: () => ({ status: 503, json: { error: { message: 'overloaded' } } }) });
     res = await get(srv, '/translate?text=Lift');
     body = await res.json();
-    check(res.status === 502 && /gemini-3\.8-flash: HTTP 503: overloaded/.test(body.error) && !body.zh, 'translate: all models fail: error listing each one');
+    check(res.status === 502 && /gemini-3\.6-flash: HTTP 503: overloaded/.test(body.error) && !body.zh, 'translate: all models fail: error listing each one');
     check((await get(srv, '/translate?text=Lift', { env: { ...ENV, GEMINI_API_KEY: '' } })).status === 501, 'translate: no Gemini key: clear error');
     check((await get(srv, '/translate?text=Lift', { origin: 'https://someone-else.example' })).status === 403, 'translate: other websites: Forbidden');
 
@@ -140,6 +169,14 @@ module.exports = async (check) => {
     check(pc.model === 'gemini-3.5-flash-lite' && userText(pc).startsWith('悉尼大學') && pc.body.generationConfig.responseMimeType === 'application/json',
       'place: light model first, 雪梨 sent as 悉尼, JSON answer asked for');
     check(/never just the typed words/.test(systemText(pc)) && /do not guess/.test(systemText(pc)), 'place: asks for the place\'s own Chinese name, nothing when unsure');
+    check(/do not make one up/.test(systemText(pc)) && systemText(pc).includes('Concord 醫院'), 'place: no made-up Chinese name: English name + 醫院 etc.');
+
+    // The AI's shorter name: every word in Transport for NSW's longer name is enough, and the hospital beats the suburb
+    srv = await loadServer();
+    net = fakeNet({ gemini: said([{ en: 'Concord Hospital', zh: 'Concord 醫院', kind: 'hospital' }]) });
+    body = await (await get(srv, `/place?text=${encodeURIComponent('康縣醫院')}`)).json();
+    check(body.places.length === 1 && body.places[0].id === 'c2' && body.places[0].zh === 'Concord 醫院',
+      `place: "Concord Hospital" finds Concord Repatriation General Hospital (${body.places.map((p) => p.id).join()})`);
 
     srv = await loadServer();
     net = fakeNet({ gemini: said([{ en: 'Darling Harbour', zh: '達令港', kind: 'other' }, { en: 'Paddys Markets', zh: '派迪市場', kind: 'spaceship' },
@@ -158,13 +195,12 @@ module.exports = async (check) => {
     net = fakeNet({ gemini: (model) => (model === 'gemini-3.5-flash-lite' ? { status: 404, json: { error: { message: 'model not found' } } }
       : '```json\n{"places":[{"en":"University of Sydney","zh":"悉尼大學","kind":"university"}]}\n```') });
     body = await (await get(srv, `/place?text=${encodeURIComponent('悉尼大學')}&debug=1`)).json();
-    check(body.places.length === 1 && net.gemini.map((c) => c.model).join() === 'gemini-3.5-flash-lite,gemini-3.8-flash', 'place: a missing model is skipped; fenced JSON understood');
+    check(body.places.length === 1 && net.gemini.map((c) => c.model).join() === 'gemini-3.5-flash-lite,gemini-3.6-flash', 'place: a missing model is skipped; fenced JSON understood');
     check(body.debug && body.debug.steps.some((st) => /HTTP 404/.test(st.error || '')) && body.debug.steps.some((st) => st.lookup), 'place debug=1: errors and lookups shown');
 
     // A model that hangs is given up on and the next one used
     srv = await loadServer();
     net = fakeNet({ gemini: (model) => (model === 'gemini-3.5-flash-lite' ? new Promise(() => {}) : '{"places":[{"en":"University of Sydney","zh":"悉尼大學","kind":"university"}]}') });
-    const realSetTimeout = global.setTimeout;
     global.setTimeout = (fn, ms, ...a) => realSetTimeout(fn, ms >= 9000 ? 10 : ms, ...a);
     body = await (await get(srv, `/place?text=${encodeURIComponent('悉尼大學')}`)).json();
     global.setTimeout = realSetTimeout;
@@ -180,7 +216,7 @@ module.exports = async (check) => {
     net = fakeNet({ gemini: () => 'Central 站的升降機今天關閉。' });
     res = await get(srv, '/status', { origin: null, env: { ...ENV, PLACE_MODEL: 'gemini-x' } });
     body = await res.json();
-    check(res.status === 200 && body.ai && body.models[0] === 'gemini-3.8-flash' && body.placeModels[0] === 'gemini-x' && body.test.zh.includes('升降機'),
+    check(res.status === 200 && body.ai && body.models[0] === 'gemini-3.6-flash' && body.placeModels[0] === 'gemini-x' && body.test.zh.includes('升降機'),
       '/status: models listed (PLACE_MODEL first), test translation shown');
     res = await get(srv, '/ics?title=出門&start=2026-12-10T01:00:00Z&before=10', { origin: null });
     const ics = await res.text();

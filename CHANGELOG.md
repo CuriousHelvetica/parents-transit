@@ -49,6 +49,12 @@ Numbering: bug fixes and small tweaks bump the last number (v1.2.1, v1.2.2 …);
 - Trip requests are now spaced at least a quarter of a second apart: with twice as many, Transport for NSW refused some (it allows about 5 a second).
 - No Worker change.
 
+### Server — 2026-12-09, after the first live checks (no change to the app yet)
+- Gemini 3.8 Flash was too slow (no answer within 9 seconds), so it is now tried last; 3.6 Flash translates first.
+- A translation gives each model at most 9 seconds and starts no new one after 17, so a slow model can't keep a notice waiting past the app's 20-second limit (it then shows the English, as before).
+- Place search: "Concord Hospital" now finds Concord Repatriation General Hospital (a name of two or more words matches when every word is in the place's name; the place still beats the suburb).
+- Place search: a place with no established Chinese name keeps its English name with the common word in Chinese, e.g. 「Concord 醫院」, instead of a made-up name.
+
 ### Server — 2026-12-09 (no change to the app yet)
 - New `server/` folder: the go-between for Vercel, with Google Gemini (free tier) instead of Cloudflare Workers AI, ready for the move off Cloudflare (`docs/MIGRATION.md`). Same paths and answers as the Worker; tests in `tests/server.test.js`. The app still uses Cloudflare until the new server has been checked live.
 
