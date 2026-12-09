@@ -33,6 +33,11 @@ const LOCS = {
   'Paddys Markets': [{ id: 'p1', name: "Paddy's Markets Light Rail, Haymarket", type: 'stop', modes: [4] }],
   'Golden Century': [{ id: 'gc', name: 'Golden Century Seafood Restaurant, Sydney', type: 'poi' }],
   'Sydney Fish Market': [{ id: 'x1', name: 'Sydney Market Plaza, Homebush West', type: 'poi', isBest: true }],
+  // Transport for NSW says "Gardens", the AI "Garden" (live, 9 Dec 2026)
+  'Royal Botanic Garden Sydney': [
+    { id: 'rb1', name: 'The Royal Botanic Gardens, Macquarie St, Sydney', type: 'stop', modes: [5] },
+    { id: 'rb2', name: 'The Royal Botanic Gardens Sydney, Sydney', type: 'poi' },
+  ],
   // Transport for NSW's name is longer than the one people (and the AI) use
   'Concord Hospital': [
     { id: 'c0', name: 'Concord', type: 'suburb' },
@@ -175,6 +180,13 @@ module.exports = async (check) => {
     check(net.gemini.length === 1, 'place: a model that answers quickly: only one request (no overlapping try)');
     check(/never just the typed words/.test(systemText(pc)) && /do not guess/.test(systemText(pc)), 'place: asks for the place\'s own Chinese name, nothing when unsure');
     check(/do not make one up/.test(systemText(pc)) && systemText(pc).includes('Concord 醫院'), 'place: no made-up Chinese name: English name + 醫院 etc.');
+
+    // Singular or plural doesn't matter
+    srv = await loadServer();
+    net = fakeNet({ gemini: said([{ en: 'Royal Botanic Garden Sydney', zh: '皇家植物園', kind: 'park' }]) });
+    body = await (await get(srv, `/place?text=${encodeURIComponent('皇家植物園')}`)).json();
+    check(body.places.length === 1 && body.places[0].id === 'rb2',
+      `place: "Garden" finds "The Royal Botanic Gardens Sydney", not the bus stop (${body.places.map((p) => p.id).join()})`);
 
     // The AI's shorter name: every word in Transport for NSW's longer name is enough, and the hospital beats the suburb
     srv = await loadServer();

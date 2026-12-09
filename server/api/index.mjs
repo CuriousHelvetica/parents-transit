@@ -271,6 +271,9 @@ function core(s) {
     .replace(/\s+(metro station|station|light rail|wharf)\s*$/, '').replace(/^the\s+/, '')
     .replace(/[^a-z0-9]+/g, ' ').trim();
 }
+// Plural "s" doesn't matter when comparing names: "Royal Botanic Garden" = "The Royal Botanic Gardens"
+// (words of 4+ letters; "ss" kept, so "Express" stays as it is). Applied to both names alike.
+const singular = (s) => s.split(' ').map((w) => (w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w)).join(' ');
 const NOT_WANTED = /\b(hotel|motel|apartments?|backpackers|hostel|car ?park|parking|post office|police|bike (lockers?|hire)|atm|toilets?|cafe|restaurant)\b/i;
 // The best real match for one English name among Transport for NSW's results, or null.
 // The name must match (exactly, or one containing the other, or, for names of two or more words, every word
@@ -279,14 +282,14 @@ const NOT_WANTED = /\b(hotel|motel|apartments?|backpackers|hostel|car ?park|park
 // a station or wharf, and a bus stop. Hotels, car parks, cafés and the like come last (unless that is what
 // was asked for), so "Darling Harbour" is never the Holiday Inn, but a restaurant that is the only match is kept.
 function bestMatch(en, locations) {
-  const q = core(en);
+  const q = singular(core(en));
   if (!q) return null;
   const words = q.split(' ');
   let best = null, bestScore = Infinity;
   locations.forEach((loc, i) => {
     if (!loc || !loc.id) return;
     const unwanted = NOT_WANTED.test(loc.name) && !NOT_WANTED.test(en);
-    const c = core(loc.name);
+    const c = singular(core(loc.name));
     const match = c === q ? 0 : (c.length >= 4 && (c.includes(q) || q.includes(c))) ? 1
       : (words.length >= 2 && words.every((w) => c.split(' ').includes(w))) ? 1 : null;
     if (match === null) return;
