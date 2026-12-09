@@ -6,16 +6,18 @@
 iPhone (home-screen web app)
    │  static files from GitHub Pages
    │
-   ├── Cloudflare Worker  ──►  Transport for NSW Trip Planner API   (trips, places)
-   │       └──────────────►  Cloudflare Workers AI                  (notice translation)
+   ├── Vercel server (Sydney) ──►  Transport for NSW Trip Planner API   (trips, places)
+   │       └──────────────────►  Google Gemini API                    (notice translation, Chinese place search)
    ├── OpenStreetMap Nominatim                                       (suburb and street for 📍 你在)
    ├── Apple Maps / Uber                                             (opened by link, nothing sent by the app)
    └── iPhone itself: GPS, speech, screen-on, storage
 ```
 
-- **GitHub Pages** serves the files in this repository. There is no build step and no server of our own.
-- **The Worker** exists to keep the Transport for NSW API key off the web page, and to add the headers browsers
-  need. It only answers requests coming from the app's own address.
+- **GitHub Pages** serves the files in this repository. There is no build step.
+- **The server** (`server/`, on Vercel since v1.9.5; before that a Cloudflare Worker) exists to keep the
+  Transport for NSW and Gemini keys off the web page, and to add the headers browsers need. It only answers
+  requests coming from the app's own address. It runs in Vercel's Sydney region (`syd1`, set in
+  `server/vercel.json`), next to Transport for NSW and the phones, and deploys itself from every push to `main`.
 - **Everything personal stays on the phone** (`localStorage`): home address, places and their order, the theme,
   and translations already made.
 
@@ -28,10 +30,10 @@ iPhone (home-screen web app)
 | `style.css` | All styles; on its own this is 主題 2 |
 | `theme-sunrise.css` | Colours of 主題 1, layered on `style.css` |
 | `names.js` | Chinese station names, and the default places and their order |
-| `config.js` | The Worker's address |
+| `config.js` | The server's address (`WORKER_URL`, the name kept from the Worker days) |
 | `version.js` | Version and date shown at the bottom of the main screen |
-| `worker/worker.js` | The Cloudflare Worker (deployed by pasting into the Cloudflare dashboard) |
-| `server/api/index.mjs`, `server/vercel.json` | Its replacement on Vercel, with Google Gemini for the AI (December 2026 move, see `MIGRATION.md`); deployed automatically from GitHub |
+| `server/api/index.mjs`, `server/vercel.json` | The server on Vercel, with Google Gemini for the AI (since v1.9.5, see `MIGRATION.md`); deployed automatically from GitHub |
+| `worker/worker.js` | The old Cloudflare Worker, kept only as the rollback until Cloudflare is retired |
 | `tests/` | Automated tests (Playwright, with every outside service faked) |
 
 ## Screens
@@ -99,7 +101,7 @@ change where the time between two rides is shorter than that. Nothing else is sh
 ## Service notices
 
 `noticesOf` takes a ride's notices, strips their HTML with an inert parser, drops duplicates, puts important
-ones first (priority high, veryHigh or urgent) and keeps three. Translation goes through the Worker; before
+ones first (priority high, veryHigh or urgent) and keeps three. Translation goes through the server; before
 sending, station names and other place names are replaced with placeholders and put back afterwards as 中文 +
 English. Up to 150 translations are remembered on the phone.
 
@@ -123,18 +125,20 @@ Uses the list of stops in the ride (`stopSequence`), each with a position and an
 - **Screen:** the app asks the iPhone to keep the screen on, and asks again whenever it returns from the
   background, restarting GPS at the same time.
 
-## The Worker
+## The server
 
 | Path | What it does |
 |---|---|
 | `/tp/trip`, `/tp/stop_finder`, `/tp/departure_mon` | Passes the request to Transport for NSW with the API key added |
-| `/translate?text=…` | Translates a notice; tries each model in turn until one answers |
-| `/place?text=…` | Finds a place typed in Chinese (v1.9.1): one AI call says what was meant, up to 3 places with English and Chinese names and a kind; each is looked up in Transport for NSW at the same time, and `bestMatch` keeps the best real match (name must match; place itself > suburb > station/wharf > bus stop > street; no hotels, car parks, post offices). Places only ever come from Transport for NSW. Fast models first (`DEFAULT_PLACE_MODELS`, `PLACE_MODEL`), 12 s per model. `&debug=1` adds models, timings and raw answers. Answers that found something are remembered per text |
+| `/translate?text=…` | Translates a notice; tries each model in turn until one answers (9 s each, no new model after 17 s, so the app's 20 s limit is never passed) |
+| `/place?text=…` | Finds a place typed in Chinese (v1.9.1): one AI call says what was meant, up to 3 places with English and Chinese names and a kind; each is looked up in Transport for NSW at the same time, and `bestMatch` keeps the best real match (name must match; place itself > suburb > station/wharf > bus stop > street; no hotels, car parks, post offices). Places only ever come from Transport for NSW. Fast models first (`DEFAULT_PLACE_MODELS`, `PLACE_MODEL`), 9 s per model; a model given up on has its request cancelled. `&debug=1` adds models, timings and raw answers. Answers that found something are remembered per text |
 | `/status` | Lists the translation models in order and shows which one answered a test sentence |
 | `/ics` | Makes a calendar file for the hidden reminder feature |
 
-Settings live in the Cloudflare dashboard: `TFNSW_API_KEY` (secret), `ALLOWED_ORIGIN`, optional
-`TRANSLATE_MODEL` (comma-separated models tried first), and the Workers AI binding named `AI`.
+Settings live in Vercel → project `parents-transit-server` → Settings → Environment Variables: `TFNSW_API_KEY`,
+`GEMINI_API_KEY` (from a Free-tier Google AI Studio project), `ALLOWED_ORIGIN`, optional `TRANSLATE_MODEL` and
+`PLACE_MODEL` (comma-separated Gemini models tried first). A change needs a Redeploy. Memory of translations,
+places and the working model is kept per server instance only (lost whenever Vercel starts a fresh one).
 
 ## Reliability measures
 
@@ -170,7 +174,7 @@ Settings live in the Cloudflare dashboard: `TFNSW_API_KEY` (secret), `ALLOWED_OR
 2. `localChineseMatches` looks in `ZH_NAMES` (stations) and `ZH_PLACES` (common places, with other spellings).
    An *exact* match (what was typed is part of a name) is shown alone, with no AI. A *partial* match (a known
    name inside what was typed, e.g. 車士活 in 車士活醫院) is shown first, and the AI is asked as well.
-3. Otherwise the Worker's `/place` answers (the app waits up to 30 s, showing an estimate from the last five
+3. Otherwise the server's `/place` answers (the app waits up to 30 s, showing an estimate from the last five
    searches on the phone, kept under `parents-transit-place-ms`, and the seconds waited); `aiPlace` turns each place into a result. The icon and the word in
    the short line come from Transport for NSW's type (station, bus stop, street) or, for other places, from the
    AI's `kind`; the suburb comes from Transport for NSW. The AI never writes the short line itself.

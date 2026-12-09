@@ -125,10 +125,24 @@ export async function handle(request, env) {
   });
 }
 
-// One model, one answer from the Gemini API. Throws if the model fails or answers nothing.
+// One model, one answer from the Gemini API. Throws if the model fails, answers nothing, or takes longer
+// than ms: then the request is cancelled, so a model given up on stops using the free allowance.
 // json: ask for a JSON answer (place search). Thinking tokens count towards maxTokens, so it is generous.
-async function runModel(env, model, text, prompt = TRANSLATE_PROMPT, maxTokens = 4096, json = false) {
+async function runModel(env, model, text, { prompt = TRANSLATE_PROMPT, maxTokens = 4096, json = false, ms } = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await askModel(env, model, text, prompt, maxTokens, json, ctrl.signal);
+  } catch (e) {
+    if (ctrl.signal.aborted) throw new Error(`no answer in ${ms / 1000} s`);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+async function askModel(env, model, text, prompt, maxTokens, json, signal) {
   const res = await fetch(`${GEMINI_URL}${encodeURIComponent(model)}:generateContent`, {
+    signal,
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
     body: JSON.stringify({
@@ -164,7 +178,7 @@ async function translateText(text, env) {
     if (left <= 1000) { errors.push(`${model}: not tried (out of time)`); continue; }
     try {
       const ms = Math.min(TRANSLATE_MODEL_TIMEOUT_MS, left);
-      const zh = await withTimeout(runModel(env, model, text), ms);
+      const zh = await runModel(env, model, text, { ms });
       workingModel = model;
       if (translationMemo.size > 500) translationMemo.clear();
       translationMemo.set(text, { zh, model });
@@ -192,15 +206,13 @@ function placeModels(env) {
   return workingPlaceModel && all.includes(workingPlaceModel)
     ? [workingPlaceModel, ...all.filter((m) => m !== workingPlaceModel)] : all;
 }
-const withTimeout = (promise, ms) => Promise.race([promise,
-  new Promise((_, no) => setTimeout(() => no(new Error(`no answer in ${ms / 1000} s`)), ms))]);
 
 // Which places the person means: [{ en, zh, kind }] from the first model that gives a usable answer
 async function askPlaces(env, text, log) {
   for (const model of placeModels(env)) {
     const t0 = Date.now();
     try {
-      const raw = await withTimeout(runModel(env, model, text, PLACE_PROMPT, 2048, true), PLACE_MODEL_TIMEOUT_MS);
+      const raw = await runModel(env, model, text, { prompt: PLACE_PROMPT, maxTokens: 2048, json: true, ms: PLACE_MODEL_TIMEOUT_MS });
       log.push({ model, ms: Date.now() - t0, raw: raw.slice(0, 600) });
       const m = raw.match(/\{[\s\S]*\}/);
       const list = m ? JSON.parse(m[0]).places : null;

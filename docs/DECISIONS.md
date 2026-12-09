@@ -164,6 +164,12 @@ Market (opened January 2026) is not in Transport for NSW's place data yet, so it
 The owner asked for their parents' address as the default home. The repository is public and Git history is
 permanent, so it was not added; it is set on each phone in 設定. The default stays "Rhodes Station".
 
+**Moving off Cloudflare (v1.9.5, December 2026).**
+The owner no longer trusted Cloudflare as a company. Requirements: free, no credit card. Chosen: Vercel (Hobby)
+for the server and the Google Gemini API free tier for the AI; Deno Deploy (its team joined Cloudflare) and Groq
+(free plan unverifiable) were ruled out. Details, checks and lessons in `MIGRATION.md`. The function runs in
+Vercel's Sydney region (`syd1`): the default was Washington DC, which added two Pacific crossings to every request.
+
 **Translation model fallback (Worker update, November 2026).**
 Cloudflare retired the model in use. The Worker now tries a list in order and moves on when one fails, and the
 list can be changed in the Cloudflare dashboard without touching code. Expecting more retirements, the owner
@@ -190,5 +196,6 @@ Transport for NSW sometimes suggests cycling or driving legs. Trips containing t
 **Not built, by decision**
 - **Opening with no connection.** Possible with a service worker, but a mistake could leave phones stuck on an
   old version. Not worth it for a "good to have".
-- **Securing the Worker beyond the origin check.** Non-browser programs can fake the origin. Proper
-  authentication would need a manual Cloudflare redeploy; left as is.
+- **Securing the server beyond the origin check.** Non-browser programs can fake the origin. Left as is on
+  Cloudflare. On Vercel the stakes are higher (going over a free limit pauses the server rather than failing for
+  a day): see `OPEN-ITEMS.md`.

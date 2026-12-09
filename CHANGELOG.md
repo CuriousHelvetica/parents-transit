@@ -43,6 +43,12 @@ Numbering: bug fixes and small tweaks bump the last number (v1.2.1, v1.2.2 …);
 - What changed
 -->
 
+### Server — 2026-12-09, after the v1.9.5 review (no change to the app)
+- The server now runs in Vercel's Sydney region. It had been running in Washington DC (Vercel's default), so every request crossed the Pacific twice more than needed.
+- A Gemini model that is given up on (too slow) now has its request cancelled, instead of carrying on in the background.
+- Docs: ARCHITECTURE, SETUP, DECISIONS and the working notes now describe the Vercel server as the live one; the Cloudflare Worker is the rollback only.
+- Tests: the least-walking check no longer fails late in the evening, when the trip list runs past midnight.
+
 ### v1.9.5 — 2026-12-09
 - The app now uses the new go-between on Vercel, with Google Gemini for the Chinese place search and notice translation, instead of Cloudflare (`docs/MIGRATION.md`). Nothing looks different. Checked live before the switch: trips, translation, and the place search for 悉尼大學, 情人港, 寶活, 好市圍, 邦迪海灘, 動物園 (same places as before); 康縣醫院 now finds Concord Hospital (Cloudflare gave the wrong hospital), though Gemini still labels it 「康梨醫院」.
 - From now on, server changes deploy by themselves when pushed: nothing to paste into a dashboard.

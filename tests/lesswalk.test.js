@@ -28,7 +28,8 @@ module.exports = async (check) => {
   // Departure time on each card, in minutes (「早上 10:03 開車」, 「下午 1:33 開車」 …)
   const mins = (txt) => { const m = txt.match(/(凌晨|早上|中午|下午|晚上)\s*(\d{1,2}):(\d{2})/); if (!m) return NaN;
     let h = +m[2] % 12; if (['下午', '晚上'].includes(m[1]) || (m[1] === '中午' && h < 11)) h += 12; return h * 60 + +m[3]; };
-  const deps = cards.map(mins);
+  // A list that runs past midnight (searched late in the evening) continues the day: 12:03 am counts as 24:03
+  const deps = cards.map(mins).map((d, i, all) => (d < all[0] - 720 ? d + 1440 : d));
   check(deps.every((d) => !isNaN(d)) && deps.every((d, i) => i === 0 || d >= deps[i - 1]), `one list, earliest departure first (${deps.join(', ')})`);
   check(new Set(cards).size === cards.length, 'no trip shown twice');
 

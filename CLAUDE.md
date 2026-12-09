@@ -55,10 +55,10 @@ and nothing that can be broken by a stray tap.
 - **The old Worker was deployed by hand** (until Cloudflare is retired). A change to `worker/worker.js` does nothing until the owner pastes the file
   into the Cloudflare dashboard (Workers & Pages → parents-transit → Edit code → Deploy). Avoid Worker changes
   unless needed; when one is needed, walk the owner through it and have them open `<worker address>/status`.
-- **Workers AI may return JSON answers already decoded** (an object in `response`, not text). `runModel` handles
-  both; v1.9.0–v1.9.1 missed this and every place search failed.
-- **Translation models get retired.** The Worker tries `TRANSLATE_MODEL` (dashboard setting, comma-separated)
-  and then `DEFAULT_TRANSLATE_MODELS`, moving to the next on failure. See SETUP.md, "Translation models".
+- **AI models get retired, busy or slow.** The server tries `TRANSLATE_MODEL` / `PLACE_MODEL` (Vercel settings,
+  comma-separated) and then `DEFAULT_TRANSLATE_MODELS` / `DEFAULT_PLACE_MODELS`, moving to the next on failure or
+  after 9 s (the request is cancelled). `/status` shows the order and a test translation. gemini-3.8-flash was
+  too slow in Dec 2026, so it is last. (Old Worker only: Workers AI may return JSON already decoded.)
 - **Phones keep their own settings.** Saved places and the home address live in `localStorage`. Changing
   `names.js` defaults only affects fresh installs or 還原預設; tell the owner how to apply a change by hand.
 - **iPhone specifics:** web apps can't vibrate (alerts are visual); the screen-on request needs iOS 18.4+ and is

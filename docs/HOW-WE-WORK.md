@@ -43,8 +43,8 @@ preferences, written down so they carry over to any future session or collaborat
 - When behaviour changes, update the checks and add new ones for the new behaviour.
 - Push straight to `main`. No pull requests.
 - After pushing, confirm that the "pages build and deployment" run for that commit succeeded, and report it.
-- Then list what the owner should try on a real iPhone, because this environment cannot reach Transport for
-  NSW, OpenStreetMap or Cloudflare, and cannot reproduce iPhone-only behaviour.
+- Then list what the owner should try on a real iPhone, because this environment cannot reproduce iPhone-only
+  behaviour. (It can reach the live server with `curl` and an `Origin` header; see CLAUDE.md.)
 
 ## Privacy
 
@@ -53,11 +53,12 @@ preferences, written down so they carry over to any future session or collaborat
   each phone.
 - If a request would publish something personal, stop and point it out before doing it.
 
-## The Worker
+## The server
 
-- It is deployed by hand: the owner pastes `worker/worker.js` into the Cloudflare dashboard.
-- Avoid changing it unless needed. When it must change, walk the owner through the paste and have them open
-  `<worker address>/status` to confirm.
+- Since v1.9.5 it is `server/` on Vercel and deploys itself when pushed (about 10 s). After a server change,
+  check `<server address>/status` and a live `/place?…&debug=1` with `curl`, and say so.
+- Keys and settings are the owner's, in Vercel's dashboard; Claude never handles the keys.
+- The old Cloudflare Worker (`worker/`) is kept unchanged as the rollback until it is retired.
 
 ## Judging a change
 

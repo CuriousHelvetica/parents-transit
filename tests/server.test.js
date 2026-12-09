@@ -57,7 +57,10 @@ function fakeNet({ gemini = () => 'ok', tfnswDown = false } = {}) {
       const model = decodeURIComponent(u.pathname.split('/models/')[1].split(':')[0]);
       const body = JSON.parse(init.body);
       calls.gemini.push({ model, body, key: (init.headers || {})['x-goog-api-key'] });
-      const out = await gemini(model, body);
+      // A request the server cancels (time limit) stops here, like a real one
+      const out = await Promise.race([gemini(model, body), new Promise((_, no) => {
+        if (init.signal) init.signal.addEventListener('abort', () => { calls.aborted = (calls.aborted || 0) + 1; no(new DOMException('aborted', 'AbortError')); });
+      })]);
       if (out && typeof out === 'object' && 'status' in out) return Response.json(out.json || {}, { status: out.status });
       if (out && typeof out === 'object') return Response.json(out);
       return Response.json({ candidates: [{ content: { parts: [{ text: String(out) }] }, finishReason: 'STOP' }] });
@@ -121,7 +124,8 @@ module.exports = async (check) => {
       srv = await loadServer();
       net = fakeNet({ gemini: (model) => (model === 'gemini-3.6-flash' ? new Promise(() => {}) : `譯(${model})`) });
       body = await (await get(srv, '/translate?text=Slow')).json();
-      check(body.model === 'gemini-3.5-flash-lite' && net.gemini.length === 2, 'translate: a model that hangs is skipped after the time limit');
+      check(body.model === 'gemini-3.5-flash-lite' && net.gemini.length === 2 && net.aborted === 1,
+        'translate: a model that hangs is skipped after the time limit, and its request cancelled');
       srv = await loadServer();
       let clock = 0;
       Date.now = () => realNow() + clock;
@@ -204,7 +208,9 @@ module.exports = async (check) => {
     global.setTimeout = (fn, ms, ...a) => realSetTimeout(fn, ms >= 9000 ? 10 : ms, ...a);
     body = await (await get(srv, `/place?text=${encodeURIComponent('悉尼大學')}`)).json();
     global.setTimeout = realSetTimeout;
-    check(body.places.length === 1 && net.gemini.length === 2, 'place: a model that hangs is skipped after the time limit');
+    check(body.places.length === 1 && net.gemini.length === 2 && net.aborted === 1, 'place: a model that hangs is skipped after the time limit, and its request cancelled');
+    await get(srv, `/place?text=${encodeURIComponent('雪梨大學')}`);
+    check(net.aborted === 1, 'a model that answers in time is not cancelled (its time limit is cleared)');
 
     srv = await loadServer();
     net = fakeNet({ gemini: () => 'no idea' });
@@ -228,4 +234,5 @@ module.exports = async (check) => {
   // ---- Vercel settings
   const vercel = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'server', 'vercel.json'), 'utf8'));
   check(vercel.rewrites.some((r) => r.source === '/(.*)' && r.destination === '/api/index'), 'vercel.json: every path goes to the one function');
+  check(JSON.stringify(vercel.regions) === '["syd1"]', 'vercel.json: the function runs in Sydney, next to Transport for NSW and the phones');
 };

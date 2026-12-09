@@ -6,8 +6,9 @@ There are three pieces:
 
 1. **Transport for NSW Open Data account** → gives you an API key (the "password" for live timetable data).
 2. **The go-between server** → a tiny free server that keeps the key secret and passes requests to Transport for NSW,
-   and asks an AI to translate notices and find places typed in Chinese. **Moving in December 2026** from Cloudflare
-   (Step 2, old) to Vercel + Google Gemini (Step 2A, new); see [`docs/MIGRATION.md`](docs/MIGRATION.md).
+   and asks an AI to translate notices and find places typed in Chinese. Since v1.9.5 (December 2026): Vercel +
+   Google Gemini (Step 2A). The old Cloudflare Worker (Step 2) is kept only as the rollback until it is deleted;
+   see [`docs/MIGRATION.md`](docs/MIGRATION.md).
 3. **GitHub Pages** → hosts the web page your parents open from their home screen.
 
 > Note: website menus change over time. If a button below has a slightly different name, look for the closest match.
@@ -70,10 +71,19 @@ Optional settings (same place): `TRANSLATE_MODEL` and `PLACE_MODEL`, Gemini mode
 comma-separated (the built-in lists are at the top of [`server/api/index.mjs`](server/api/index.mjs)).
 A model that is retired, busy or over its free daily limit is skipped automatically.
 
-Then `WORKER_URL` in [`config.js`](config.js) is changed to `https://<that address>` (Step 3).
+Then `WORKER_URL` in [`config.js`](config.js) is `https://<that address>` (Step 3).
 To go back to Cloudflare at any point before it's deleted, change it back.
 
-## Step 2 (old, until the move is finished) — Create the Cloudflare Worker
+The server runs in Vercel's Sydney region (`"regions": ["syd1"]` in [`server/vercel.json`](server/vercel.json)).
+Vercel's default is Washington DC; check the region after changing that file: a reply's `x-vercel-id` header ends
+with the region that ran it (e.g. `…::syd1::…`).
+
+**AI models:** the server tries a list of Gemini models in order and moves on by itself if one fails, is busy,
+over its free daily limit, or takes more than 9 seconds. `<server address>/status` lists the order and shows
+which one translated a test sentence. If every model fails, notices simply show in English
+(「暫時無法翻譯,請看英文原文」).
+
+## Step 2 (old: kept only as the rollback until it is deleted) — The Cloudflare Worker
 
 1. Sign up for free at <https://dash.cloudflare.com/sign-up>.
 2. Go to **Workers & Pages** → **Create** → **Create Worker** (start from "Hello World").
@@ -90,7 +100,7 @@ To go back to Cloudflare at any point before it's deleted, change it back.
 7. Copy the Worker's address, e.g. `https://parents-transit.yourname.workers.dev`.
 8. Quick check: open `<worker address>/tp/trip` in your browser. You should see **Forbidden**. That's correct: it only answers your web page.
 
-### Translation models (when Cloudflare retires one)
+### Translation models (old Worker only)
 Cloudflare retires Workers AI models from time to time and emails a list of replacements. The Worker tries a list of
 models in order and **moves on to the next one by itself** if a model fails, so translations keep working.
 - The built-in list is at the top of [`worker/worker.js`](worker/worker.js) (`DEFAULT_TRANSLATE_MODELS`).
@@ -104,9 +114,10 @@ models in order and **moves on to the next one by itself** if a model fails, so 
   `PLACE_MODEL` (Text, comma-separated) to put others first. `/status` lists both. A model that takes more than
   12 seconds is skipped.
 
-## Step 3 — Point the web page at the Worker
+## Step 3 — Point the web page at the server
 
-Edit [`config.js`](config.js) in this repository and replace `https://REPLACE-ME.workers.dev` with your Worker's address (no slash at the end). The Worker address is not secret.
+Edit [`config.js`](config.js) in this repository: `WORKER_URL` is the server's address (no slash at the end).
+Since v1.9.5 it is `https://parents-transit-server.vercel.app`. The address is not secret.
 
 ## Step 4 — Turn on GitHub Pages
 
@@ -154,7 +165,7 @@ On a trip's detail page, **⏰ 提醒我** opens a calendar invite. Tap **Add to
 - This is the part I could not test on a real iPhone. Please try it once yourself.
 
 ### Going somewhere not on the buttons (🔍 其他地點)
-Below the destination buttons, **🔍 其他地點** opens a search box. Type a station, suburb, address or place in English (e.g. `Eastwood`, `Westfield Burwood`) or in Chinese (e.g. 伊頻, 機場, 歌劇院, 悉尼大學). Known stations and the app's list of common places (`ZH_PLACES` in `names.js`) are found at once; other Chinese names are looked up through the Worker's `/place` with Workers AI, and marked 🤖. Addresses are best typed in English. Tap a result to see trips straight away; the buttons don't change. To keep it as a button, tap **⭐ 加到常去地點** on the trip screen.
+Below the destination buttons, **🔍 其他地點** opens a search box. Type a station, suburb, address or place in English (e.g. `Eastwood`, `Westfield Burwood`) or in Chinese (e.g. 伊頻, 機場, 歌劇院, 悉尼大學). Known stations and the app's list of common places (`ZH_PLACES` in `names.js`) are found at once; other Chinese names are looked up through the server's `/place` with Google Gemini, and marked 🤖. Addresses are best typed in English. Tap a result to see trips straight away; the buttons don't change. To keep it as a button, tap **⭐ 加到常去地點** on the trip screen.
 
 ### Walking directions (🗺️ 地圖指路)
 From 30 minutes before a trip leaves, each walking step (to a station, bus stop or the destination) has a **🗺️ 地圖指路** button. It opens **Apple Maps** with walking directions from where the phone is now to that exact stop. Check **Settings → Privacy & Security → Location Services → Maps → While Using the App**.
@@ -205,9 +216,9 @@ The names in [`names.js`](names.js) are rough sound-alike names I chose. **Pleas
 
 | What you see | What to check |
 |---|---|
-| 無法連接伺服器 (can't connect) | Phone has internet? `config.js` has the right Worker address? |
-| Error mentioning HTTP 401/403 | API key wrong or missing in Cloudflare, or `ALLOWED_ORIGIN` doesn't exactly match `https://curioushelvetica.github.io` |
-| 服務通知 stays in English / 暫時無法翻譯 | Open `<worker address>/status`: it shows which models were tried and why they failed. If they were retired, set new ones in `TRANSLATE_MODEL` (see *Translation models*). Also check the Workers AI binding is named exactly `AI` |
+| 無法連接伺服器 (can't connect) | Phone has internet? `config.js` has the right server address? Is the Vercel project paused (Vercel dashboard)? |
+| Error mentioning HTTP 401/403 | Transport for NSW key wrong or missing in Vercel's Environment Variables, or `ALLOWED_ORIGIN` doesn't exactly match `https://curioushelvetica.github.io` |
+| 服務通知 stays in English / 暫時無法翻譯 | Open `<server address>/status`: it shows which models were tried and why they failed. HTTP 402 "prepayment credits": the key's AI Studio project is not on the Free tier (Step 2A). Retired models: set new ones in `TRANSLATE_MODEL` |
 | Chinese 其他地點 search finds nothing for places not on the built-in list | With the app's page open on the real site, run `fetch(WORKER_URL + '/place?text=悉尼大學&debug=1').then(r => r.json())` in the browser console: it shows which models answered, how long, and what they said |
 | 找不到地點 (place not found) | Delete the place and add it again via search |
 | Changes to the site don't show | Wait 2 minutes; then close and reopen the app |
