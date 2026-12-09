@@ -5,7 +5,9 @@ This takes about 30–45 minutes the first time. Everything is free.
 There are three pieces:
 
 1. **Transport for NSW Open Data account** → gives you an API key (the "password" for live timetable data).
-2. **Cloudflare Worker** → a tiny free server that keeps the key secret and passes requests to Transport for NSW.
+2. **The go-between server** → a tiny free server that keeps the key secret and passes requests to Transport for NSW,
+   and asks an AI to translate notices and find places typed in Chinese. **Moving in December 2026** from Cloudflare
+   (Step 2, old) to Vercel + Google Gemini (Step 2A, new); see [`docs/MIGRATION.md`](docs/MIGRATION.md).
 3. **GitHub Pages** → hosts the web page your parents open from their home screen.
 
 > Note: website menus change over time. If a button below has a slightly different name, look for the closest match.
@@ -19,7 +21,50 @@ There are three pieces:
 3. Add the **Trip Planner APIs** to the application.
 4. Copy the **API key**. Keep it private — do not put it in GitHub.
 
-## Step 2 — Create the Cloudflare Worker
+## Step 2A — The go-between on Vercel, with Google Gemini (new, December 2026)
+
+Free, no credit card. About 20–30 minutes. After this, every push to GitHub updates the server by itself:
+nothing is ever pasted into a dashboard again.
+
+**A. A free Gemini key (Google AI Studio)**
+1. Go to <https://aistudio.google.com> and sign in with a Google account.
+2. Click **Get API key** → **Create API key** (accept creating a new project if asked; if Google asks you to
+   verify the account, follow its steps). No billing or card is needed for the free tier.
+3. Copy the key. Keep it private, like the Transport for NSW key.
+
+**B. The Transport for NSW key**
+Cloudflare doesn't show saved secrets again, so copy the key from your Transport for NSW account instead:
+<https://opendata.transport.nsw.gov.au> → log in → your application (e.g. `parents-transit`) → API key.
+
+**C. Vercel**
+1. Go to <https://vercel.com/signup>, choose **Hobby** (personal, free) and **Continue with GitHub**.
+2. **Add New… → Project** → **Import** `CuriousHelvetica/parents-transit` (allow Vercel access to that repository
+   when GitHub asks; only that one is needed).
+3. On the "Configure Project" page:
+   - **Framework Preset:** Other
+   - **Root Directory:** click **Edit** and choose `server`
+   - Leave the build settings as they are.
+   - Open **Environment Variables** and add these three:
+     | Name | Value |
+     |---|---|
+     | `TFNSW_API_KEY` | the Transport for NSW key (B) |
+     | `ALLOWED_ORIGIN` | `https://curioushelvetica.github.io` |
+     | `GEMINI_API_KEY` | the Gemini key (A) |
+4. Click **Deploy** and wait for it to finish (about a minute).
+5. Go to the project's **Settings → Deployment Protection**. **Vercel Authentication** must not cover the production
+   address: "Standard Protection" (the usual default) is fine; if it says **All Deployments**, change it.
+6. Go to **Settings → Domains** and copy the address ending in `.vercel.app` (e.g. `parents-transit-abc.vercel.app`).
+7. Quick check: open `https://<that address>/tp/trip` in your browser. You should see **Forbidden**: correct, it
+   only answers your web page. `https://<that address>/status` lists the Gemini models and a test translation.
+
+Optional settings (same place): `TRANSLATE_MODEL` and `PLACE_MODEL`, Gemini model names to try first,
+comma-separated (the built-in lists are at the top of [`server/api/index.mjs`](server/api/index.mjs)).
+A model that is retired, busy or over its free daily limit is skipped automatically.
+
+Then `WORKER_URL` in [`config.js`](config.js) is changed to `https://<that address>` (Step 3).
+To go back to Cloudflare at any point before it's deleted, change it back.
+
+## Step 2 (old, until the move is finished) — Create the Cloudflare Worker
 
 1. Sign up for free at <https://dash.cloudflare.com/sign-up>.
 2. Go to **Workers & Pages** → **Create** → **Create Worker** (start from "Hello World").

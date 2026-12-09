@@ -49,6 +49,9 @@ Numbering: bug fixes and small tweaks bump the last number (v1.2.1, v1.2.2 …);
 - Trip requests are now spaced at least a quarter of a second apart: with twice as many, Transport for NSW refused some (it allows about 5 a second).
 - No Worker change.
 
+### Server — 2026-12-09 (no change to the app yet)
+- New `server/` folder: the go-between for Vercel, with Google Gemini (free tier) instead of Cloudflare Workers AI, ready for the move off Cloudflare (`docs/MIGRATION.md`). Same paths and answers as the Worker; tests in `tests/server.test.js`. The app still uses Cloudflare until the new server has been checked live.
+
 ### v1.9.4 — 2026-11-19
 From a full review of the code, plus the items queued for this release.
 - The version number is now at the bottom of the main screen (under ⚙️ 設定), so checking that a phone has the update no longer needs the 2-second hold. 設定 keeps the 更新紀錄 link and the map credit.

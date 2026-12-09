@@ -31,6 +31,7 @@ iPhone (home-screen web app)
 | `config.js` | The Worker's address |
 | `version.js` | Version and date shown at the bottom of the main screen |
 | `worker/worker.js` | The Cloudflare Worker (deployed by pasting into the Cloudflare dashboard) |
+| `server/api/index.mjs`, `server/vercel.json` | Its replacement on Vercel, with Google Gemini for the AI (December 2026 move, see `MIGRATION.md`); deployed automatically from GitHub |
 | `tests/` | Automated tests (Playwright, with every outside service faked) |
 
 ## Screens

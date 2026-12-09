@@ -31,11 +31,17 @@ The app (GitHub Pages) is not on Cloudflare; only `WORKER_URL` in `config.js` ch
   Exact free requests-per-day are shown only in AI Studio after sign-up. Some free projects "need
   verification".
 
+## Progress
+
+- 2026-12-09: step 1 done: `server/` built and tested (`tests/server.test.js`); SETUP.md Step 2A has the
+  owner's sign-up steps. Waiting for the owner (step 2). Not yet checked against the real Gemini API: model
+  names and free-tier answers are confirmed in step 3.
+
 ## Plan
 
 1. **Code (Claude):** a new `server/` folder for Vercel (`server/api/index.mjs` + `server/vercel.json`
    routing every path to it). Same paths and answers as the Worker, so the app doesn't change. `/translate`
-   and `/place` call Gemini (model list in `GEMINI_MODEL`, fallbacks built in, like today). Tests run the
+   and `/place` call Gemini (model lists built in, overridable with `TRANSLATE_MODEL` / `PLACE_MODEL`; fallbacks as today). Tests run the
    new server with a fake Gemini and fake Transport for NSW, as `worker.test.js` does now. The Cloudflare
    Worker file stays untouched until the switch is done.
 2. **Owner:** sign up to Vercel with GitHub (Hobby), import `CuriousHelvetica/parents-transit` with
